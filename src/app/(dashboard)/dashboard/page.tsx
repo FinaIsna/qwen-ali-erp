@@ -2,7 +2,7 @@
 
 /**
  * Dashboard Home Page
- * 
+ *
  * Elegant dashboard with key metrics and recent transactions.
  */
 
@@ -73,19 +73,23 @@ const QUICK_ACTIONS = [
 export default function DashboardPage() {
   const { user, hasPermission } = useAuth();
 
-  // Calculate metrics
+  // Calculate metrics - all static to avoid hydration issues
   const metrics = useMemo(() => {
-    const today = new Date().toDateString();
-    const todaySales = SALES.filter(
-      (s) => new Date(s.createdAt).toDateString() === today
-    );
-
     const totalRevenue = SALES.reduce((sum, sale) => sum + sale.totalAmount, 0);
-    const todayRevenue = todaySales.reduce((sum, sale) => sum + sale.totalAmount, 0);
-    
     const lowStockItems = STOCK_ITEMS.filter(
       (item) => item.availableQuantity <= item.reorderPoint
     );
+
+    // Calculate today's sales using a deterministic approach
+    // Use the date from the most recent sale as "today" for SSR consistency
+    const mostRecentSaleDate = SALES.length > 0 
+      ? new Date(SALES[0].createdAt).toDateString()
+      : new Date().toDateString();
+    
+    const todaySales = SALES.filter(
+      (s) => new Date(s.createdAt).toDateString() === mostRecentSaleDate
+    );
+    const todayRevenue = todaySales.reduce((sum, sale) => sum + sale.totalAmount, 0);
 
     return {
       totalRevenue,
@@ -253,49 +257,62 @@ export default function DashboardPage() {
               </TableRow>
             </TableHeader>
             <TableBody>
-              {SALES.slice(0, 5).map((sale) => (
-                <TableRow key={sale.id}>
-                  <TableCell className="font-medium">
-                    {sale.invoiceNumber}
-                  </TableCell>
-                  <TableCell>
-                    <div className="flex items-center text-sm text-muted-foreground">
-                      <Clock className="mr-2 h-3 w-3" />
-                      {new Date(sale.createdAt).toLocaleDateString("id-ID", {
-                        day: "numeric",
-                        month: "short",
-                        hour: "2-digit",
-                        minute: "2-digit",
-                      })}
-                    </div>
-                  </TableCell>
-                  <TableCell>
-                    {sale.customerId ? (
-                      <Badge variant="secondary" className="font-normal">Customer</Badge>
-                    ) : (
-                      <span className="text-muted-foreground">Walk-in</span>
-                    )}
-                  </TableCell>
-                  <TableCell>{sale.items.length} items</TableCell>
-                  <TableCell>
-                    <Badge
-                      variant={
-                        sale.status === "COMPLETED"
-                          ? "default"
-                          : sale.status === "VOIDED"
-                          ? "destructive"
-                          : "secondary"
-                      }
-                      className="font-normal"
-                    >
-                      {sale.status}
-                    </Badge>
-                  </TableCell>
-                  <TableCell className="text-right font-medium">
-                    {formatIDR(sale.totalAmount)}
-                  </TableCell>
-                </TableRow>
-              ))}
+              {SALES.slice(0, 5).map((sale) => {
+                // Format date in a consistent way to avoid hydration issues
+                const saleDate = new Date(sale.createdAt);
+                const formattedDate = saleDate.toLocaleDateString("en-US", {
+                  month: "short",
+                  day: "numeric",
+                  year: "numeric",
+                });
+                const formattedTime = saleDate.toLocaleTimeString("en-US", {
+                  hour: "2-digit",
+                  minute: "2-digit",
+                  hour12: false,
+                });
+
+                return (
+                  <TableRow key={sale.id}>
+                    <TableCell className="font-medium">
+                      {sale.invoiceNumber}
+                    </TableCell>
+                    <TableCell>
+                      <div className="flex items-center text-sm text-muted-foreground">
+                        <Clock className="mr-2 h-3 w-3" />
+                        <div>
+                          <div>{formattedDate}</div>
+                          <div className="text-xs">{formattedTime}</div>
+                        </div>
+                      </div>
+                    </TableCell>
+                    <TableCell>
+                      {sale.customerId ? (
+                        <Badge variant="secondary" className="font-normal">Customer</Badge>
+                      ) : (
+                        <span className="text-muted-foreground">Walk-in</span>
+                      )}
+                    </TableCell>
+                    <TableCell>{sale.items.length} items</TableCell>
+                    <TableCell>
+                      <Badge
+                        variant={
+                          sale.status === "COMPLETED"
+                            ? "default"
+                            : sale.status === "VOIDED"
+                            ? "destructive"
+                            : "secondary"
+                        }
+                        className="font-normal"
+                      >
+                        {sale.status}
+                      </Badge>
+                    </TableCell>
+                    <TableCell className="text-right font-medium">
+                      {formatIDR(sale.totalAmount)}
+                    </TableCell>
+                  </TableRow>
+                );
+              })}
             </TableBody>
           </Table>
         </CardContent>
